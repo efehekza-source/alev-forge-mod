@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[52,)"
+license="MIT"
+
+[[mods]]
+modId="alev"
+version="1.0.0"
+displayName="Alev Lordu Seti"
+authors="AlevMod"
+description='''Oyuna bagimsiz yeni esyalar olarak Alev Kilici ve Alev Lordu zirh setini ekler.'''
+
+[[dependencies.alev]]
+    modId="forge"
+    mandatory=true
+    versionRange="[52,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.alev]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.21.1,1.22)"
+    ordering="NONE"
+    side="BOTH"
