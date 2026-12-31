@@ -11,6 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -53,7 +54,6 @@ import java.util.UUID;
 public class AlevMod {
     public static final String MOD_ID = "alev";
 
-    // Bağımsız bekleme süresi sayaçları (tick cinsinden)
     private static final Map<UUID, Long> FIREBALL_COOLDOWN_END = new HashMap<>();
     private static final Map<UUID, Long> LIGHTNING_COOLDOWN_END = new HashMap<>();
 
@@ -93,12 +93,13 @@ public class AlevMod {
     public static final RegistryObject<Item> ALEV_KILICI = ITEMS.register("alev_kilici",
             () -> new SwordItem(Tiers.NETHERITE,
                     new Item.Properties().fireResistant().attributes(
-                            SwordItem.createAttributes(Tiers.NETHERITE, 5, -2.2f))) {
+                            SwordItem.createAttributes(Tiers.NETHERITE, 6, -2.2f))) {
                 @Override
                 public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
                     target.igniteForSeconds(8);
                     if (attacker.level() instanceof ServerLevel serverLevel) {
-                        serverLevel.sendParticles(ParticleTypes.FLAME, target.getX(), target.getY() + 1.0, target.getZ(), 18, 0.35, 0.5, 0.35, 0.06);
+                        serverLevel.sendParticles(ParticleTypes.FLAME, target.getX(), target.getY() + 1.0, target.getZ(), 22, 0.35, 0.5, 0.35, 0.08);
+                        serverLevel.sendParticles(ParticleTypes.LAVA, target.getX(), target.getY() + 1.0, target.getZ(), 8, 0.3, 0.4, 0.3, 0.1);
                     }
                     return super.hurtEnemy(stack, target, attacker);
                 }
@@ -114,23 +115,23 @@ public class AlevMod {
                             Vec3 look = player.getLookAngle().normalize();
                             Vec3 right = new Vec3(-look.z, 0.0, look.x).normalize();
 
-                            // 5 adet patlamasız, yüksek hasarlı ve birbirine çarpmayan Alev Topu
+                            // Toplar artık dar hizada, doğrudan nişangaha gidiyor!
                             for (int i = -2; i <= 2; i++) {
-                                Vec3 dir = look.add(right.scale(i * 0.16)).normalize();
-                                double px = player.getX() + look.x * 2.2 + right.x * (i * 0.65);
+                                // Dar açı (0.05) sayesinde hedefe toplu ve isabetli gider
+                                Vec3 dir = look.add(right.scale(i * 0.05)).normalize();
+                                double px = player.getX() + look.x * 1.5 + right.x * (i * 0.25);
                                 double py = player.getEyeY() - 0.15;
-                                double pz = player.getZ() + look.z * 2.2 + right.z * (i * 0.65);
+                                double pz = player.getZ() + look.z * 1.5 + right.z * (i * 0.25);
 
                                 SmallFireball fb = new SmallFireball(level, player, dir) {
                                     @Override
                                     protected void onHitEntity(EntityHitResult result) {
-                                        // Diğer alev toplarına ve sahibine çarpmasını tamamen engelle
                                         if (result.getEntity() instanceof SmallFireball || result.getEntity() == player) {
                                             return;
                                         }
                                         if (result.getEntity() instanceof LivingEntity target) {
-                                            target.hurt(this.damageSources().fireball(this, player), 12.0f);
-                                            target.igniteForSeconds(8);
+                                            target.hurt(this.damageSources().fireball(this, player), 14.0f);
+                                            target.igniteForSeconds(10);
                                         }
                                         this.discard();
                                     }
@@ -138,6 +139,8 @@ public class AlevMod {
                                 fb.setPos(px, py, pz);
                                 level.addFreshEntity(fb);
                             }
+                            level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                                    SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 1.0F, 0.85F);
                             FIREBALL_COOLDOWN_END.put(player.getUUID(), now + FIREBALL_COOLDOWN_TICKS);
                         }
                     }
@@ -215,6 +218,16 @@ public class AlevMod {
             Player player = event.player;
             long now = player.level().getGameTime();
 
+            // Kılıç eldeyken sürekli küçük alev partikülleri çıksın
+            if (player.getMainHandItem().is(ALEV_KILICI.get()) && now % 2 == 0 && player.level() instanceof ServerLevel sl) {
+                Vec3 look = player.getLookAngle();
+                sl.sendParticles(ParticleTypes.FLAME,
+                        player.getX() + look.x * 0.8,
+                        player.getY() + 1.1 + look.y * 0.5,
+                        player.getZ() + look.z * 0.8,
+                        2, 0.15, 0.15, 0.15, 0.02);
+            }
+
             boolean fullSet =
                     player.getItemBySlot(EquipmentSlot.HEAD).is(ALEV_KASKI.get()) &&
                     player.getItemBySlot(EquipmentSlot.CHEST).is(ALEV_ZIRHI.get()) &&
@@ -224,8 +237,11 @@ public class AlevMod {
             if (fullSet) {
                 player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 60, 0, false, false, true));
                 player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 60, 0, false, false, true));
-                if (now % 4 == 0 && player.level() instanceof ServerLevel sl) {
-                    sl.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 0.3, player.getZ(), 2, 0.25, 0.2, 0.25, 0.01);
+                if (now % 3 == 0 && player.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 0.3, player.getZ(), 3, 0.25, 0.3, 0.25, 0.02);
+                    if (now % 6 == 0) {
+                        sl.sendParticles(ParticleTypes.LAVA, player.getX(), player.getY() + 1.2, player.getZ(), 1, 0.2, 0.1, 0.2, 0.01);
+                    }
                 }
             }
 
