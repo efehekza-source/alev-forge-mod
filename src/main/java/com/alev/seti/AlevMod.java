@@ -20,10 +20,11 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.SmallFireball;
+import net.minecraft.world.entity.projectile.LargeFireball;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
@@ -51,12 +52,12 @@ import java.util.UUID;
 public class AlevMod {
     public static final String MOD_ID = "alev";
 
-    // Bağımsız bekleme süresi sayaçları (tick cinsinden bitiş zamanı)
+    // Bağımsız bekleme süresi sayaçları (tick cinsinden)
     private static final Map<UUID, Long> FIREBALL_COOLDOWN_END = new HashMap<>();
     private static final Map<UUID, Long> LIGHTNING_COOLDOWN_END = new HashMap<>();
 
     private static final long FIREBALL_COOLDOWN_TICKS = 300L;   // 15 saniye
-    private static final long LIGHTNING_COOLDOWN_TICKS = 120L;  // 6 saniye
+    private static final long LIGHTNING_COOLDOWN_TICKS = 600L;  // 30 saniye
 
     public static final SimpleChannel NETWORK = ChannelBuilder
             .named(ResourceLocation.fromNamespaceAndPath(MOD_ID, "main"))
@@ -94,9 +95,9 @@ public class AlevMod {
                             SwordItem.createAttributes(Tiers.NETHERITE, 5, -2.2f))) {
                 @Override
                 public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
-                    target.igniteForSeconds(6);
+                    target.igniteForSeconds(8);
                     if (attacker.level() instanceof ServerLevel serverLevel) {
-                        serverLevel.sendParticles(ParticleTypes.FLAME, target.getX(), target.getY() + 1.0, target.getZ(), 12, 0.3, 0.4, 0.3, 0.05);
+                        serverLevel.sendParticles(ParticleTypes.FLAME, target.getX(), target.getY() + 1.0, target.getZ(), 18, 0.35, 0.5, 0.35, 0.06);
                     }
                     return super.hurtEnemy(stack, target, attacker);
                 }
@@ -110,11 +111,14 @@ public class AlevMod {
 
                         if (now >= end) {
                             Vec3 look = player.getLookAngle();
-                            for (int i = -1; i <= 1; i++) {
-                                double px = player.getX() + look.x * 2 + (i * 0.8);
-                                double py = player.getEyeY() + 1.5;
-                                double pz = player.getZ() + look.z * 2 + (i * 0.8);
-                                SmallFireball fb = new SmallFireball(level, player, new Vec3(look.x, -0.3, look.z));
+                            // 5 adet yüksek hasarlı (patlayıcı) Büyük Alev Topu
+                            for (int i = -2; i <= 2; i++) {
+                                double sideX = -look.z * (i * 0.9);
+                                double sideZ = look.x * (i * 0.9);
+                                double px = player.getX() + look.x * 2.0 + sideX;
+                                double py = player.getEyeY() + 0.8;
+                                double pz = player.getZ() + look.z * 2.0 + sideZ;
+                                LargeFireball fb = new LargeFireball(level, player, new Vec3(look.x, look.y - 0.05, look.z), 2);
                                 fb.setPos(px, py, pz);
                                 level.addFreshEntity(fb);
                             }
@@ -161,7 +165,9 @@ public class AlevMod {
                         long end = LIGHTNING_COOLDOWN_END.getOrDefault(player.getUUID(), 0L);
 
                         if (now >= end) {
-                            Vec3 targetPos = player.position().add(player.getLookAngle().scale(8.0));
+                            // Baktığın yere (60 bloğa kadar) raycast ile yıldırım düşür
+                            HitResult hit = player.pick(60.0D, 0.0F, false);
+                            Vec3 targetPos = hit.getLocation();
                             LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(player.level());
                             if (bolt != null) {
                                 bolt.moveTo(BlockPos.containing(targetPos), 0.0f, 0.0f);
@@ -186,7 +192,6 @@ public class AlevMod {
 
     public static class LightningPacket {}
 
-    // Sunucu tarafı: Tam Set Bonusu + Görünür Geri Sayım Sayacı
     @Mod.EventBusSubscriber(modid = MOD_ID)
     public static class CommonForgeEvents {
         @SubscribeEvent
@@ -195,7 +200,7 @@ public class AlevMod {
             Player player = event.player;
             long now = player.level().getGameTime();
 
-            // 1. Tam Set Bonusu (4 parça da giyiliyse: Ateş Direnci + Güç I)
+            // 1. Tam Set Bonusu (Ateş Direnci + Güç I + hafif alev partikülü)
             boolean fullSet =
                     player.getItemBySlot(EquipmentSlot.HEAD).is(ALEV_KASKI.get()) &&
                     player.getItemBySlot(EquipmentSlot.CHEST).is(ALEV_ZIRHI.get()) &&
@@ -205,9 +210,12 @@ public class AlevMod {
             if (fullSet) {
                 player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 60, 0, false, false, true));
                 player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 60, 0, false, false, true));
+                if (now % 4 == 0 && player.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 0.3, player.getZ(), 2, 0.25, 0.2, 0.25, 0.01);
+                }
             }
 
-            // 2. Görünür Bekleme Süresi Sayacı (Alev Kılıcı eldeyse)
+            // 2. Görünür Bekleme Süresi Sayacı
             if (player.getMainHandItem().is(ALEV_KILICI.get()) && now % 5 == 0) {
                 long fbRem = Math.max(0L, FIREBALL_COOLDOWN_END.getOrDefault(player.getUUID(), 0L) - now);
                 long ltRem = Math.max(0L, LIGHTNING_COOLDOWN_END.getOrDefault(player.getUUID(), 0L) - now);
