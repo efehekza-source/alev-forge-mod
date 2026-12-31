@@ -6,6 +6,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -211,7 +212,7 @@ public class AlevMod {
         }
 
         // Yiyecekler ve iksirler
-        if (stack.getFoodProperties(null) != null || item instanceof PotionItem) {
+        if (stack.has(DataComponents.FOOD) || item instanceof PotionItem) {
             return 0.2;
         }
 
