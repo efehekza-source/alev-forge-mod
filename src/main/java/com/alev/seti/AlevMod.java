@@ -1,20 +1,22 @@
 package com.alev.seti;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -40,13 +42,22 @@ import net.minecraftforge.registries.RegistryObject;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Mod(AlevMod.MOD_ID)
 public class AlevMod {
     public static final String MOD_ID = "alev";
 
-    // Ağ kanalı (F tuşu paketini sunucuya göndermek için)
+    // Bağımsız bekleme süresi sayaçları (tick cinsinden bitiş zamanı)
+    private static final Map<UUID, Long> FIREBALL_COOLDOWN_END = new HashMap<>();
+    private static final Map<UUID, Long> LIGHTNING_COOLDOWN_END = new HashMap<>();
+
+    private static final long FIREBALL_COOLDOWN_TICKS = 300L;   // 15 saniye
+    private static final long LIGHTNING_COOLDOWN_TICKS = 120L;  // 6 saniye
+
     public static final SimpleChannel NETWORK = ChannelBuilder
             .named(ResourceLocation.fromNamespaceAndPath(MOD_ID, "main"))
             .networkProtocolVersion(1)
@@ -94,16 +105,21 @@ public class AlevMod {
                 public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
                     ItemStack stack = player.getItemInHand(hand);
                     if (!level.isClientSide) {
-                        Vec3 look = player.getLookAngle();
-                        for (int i = -1; i <= 1; i++) {
-                            double px = player.getX() + look.x * 2 + (i * 0.8);
-                            double py = player.getEyeY() + 1.5;
-                            double pz = player.getZ() + look.z * 2 + (i * 0.8);
-                            SmallFireball fb = new SmallFireball(level, player, new Vec3(look.x, -0.3, look.z));
-                            fb.setPos(px, py, pz);
-                            level.addFreshEntity(fb);
+                        long now = level.getGameTime();
+                        long end = FIREBALL_COOLDOWN_END.getOrDefault(player.getUUID(), 0L);
+
+                        if (now >= end) {
+                            Vec3 look = player.getLookAngle();
+                            for (int i = -1; i <= 1; i++) {
+                                double px = player.getX() + look.x * 2 + (i * 0.8);
+                                double py = player.getEyeY() + 1.5;
+                                double pz = player.getZ() + look.z * 2 + (i * 0.8);
+                                SmallFireball fb = new SmallFireball(level, player, new Vec3(look.x, -0.3, look.z));
+                                fb.setPos(px, py, pz);
+                                level.addFreshEntity(fb);
+                            }
+                            FIREBALL_COOLDOWN_END.put(player.getUUID(), now + FIREBALL_COOLDOWN_TICKS);
                         }
-                        player.getCooldowns().addCooldown(this, 1200);
                     }
                     return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
                 }
@@ -141,14 +157,17 @@ public class AlevMod {
                 .consumerMainThread((msg, ctx) -> {
                     ServerPlayer player = ctx.getSender();
                     if (player != null && player.getMainHandItem().is(ALEV_KILICI.get())) {
-                        if (!player.getCooldowns().isOnCooldown(ALEV_KILICI.get())) {
+                        long now = player.level().getGameTime();
+                        long end = LIGHTNING_COOLDOWN_END.getOrDefault(player.getUUID(), 0L);
+
+                        if (now >= end) {
                             Vec3 targetPos = player.position().add(player.getLookAngle().scale(8.0));
                             LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(player.level());
                             if (bolt != null) {
                                 bolt.moveTo(BlockPos.containing(targetPos), 0.0f, 0.0f);
                                 player.level().addFreshEntity(bolt);
                             }
-                            player.getCooldowns().addCooldown(ALEV_KILICI.get(), 120);
+                            LIGHTNING_COOLDOWN_END.put(player.getUUID(), now + LIGHTNING_COOLDOWN_TICKS);
                         }
                     }
                 })
@@ -166,6 +185,44 @@ public class AlevMod {
     }
 
     public static class LightningPacket {}
+
+    // Sunucu tarafı: Tam Set Bonusu + Görünür Geri Sayım Sayacı
+    @Mod.EventBusSubscriber(modid = MOD_ID)
+    public static class CommonForgeEvents {
+        @SubscribeEvent
+        public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+            if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide) return;
+            Player player = event.player;
+            long now = player.level().getGameTime();
+
+            // 1. Tam Set Bonusu (4 parça da giyiliyse: Ateş Direnci + Güç I)
+            boolean fullSet =
+                    player.getItemBySlot(EquipmentSlot.HEAD).is(ALEV_KASKI.get()) &&
+                    player.getItemBySlot(EquipmentSlot.CHEST).is(ALEV_ZIRHI.get()) &&
+                    player.getItemBySlot(EquipmentSlot.LEGS).is(ALEV_PANTOLONU.get()) &&
+                    player.getItemBySlot(EquipmentSlot.FEET).is(ALEV_BOTU.get());
+
+            if (fullSet) {
+                player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 60, 0, false, false, true));
+                player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 60, 0, false, false, true));
+            }
+
+            // 2. Görünür Bekleme Süresi Sayacı (Alev Kılıcı eldeyse)
+            if (player.getMainHandItem().is(ALEV_KILICI.get()) && now % 5 == 0) {
+                long fbRem = Math.max(0L, FIREBALL_COOLDOWN_END.getOrDefault(player.getUUID(), 0L) - now);
+                long ltRem = Math.max(0L, LIGHTNING_COOLDOWN_END.getOrDefault(player.getUUID(), 0L) - now);
+
+                String fbText = fbRem > 0 ? String.format("§c%dsn", (fbRem + 19) / 20) : "§aHAZIR";
+                String ltText = ltRem > 0 ? String.format("§c%dsn", (ltRem + 19) / 20) : "§aHAZIR";
+
+                player.displayClientMessage(
+                        Component.literal("§6Alev Topu: " + fbText + "  §7|  §eYıldırım: " + ltText)
+                                .withStyle(ChatFormatting.BOLD),
+                        true
+                );
+            }
+        }
+    }
 
     @Mod.EventBusSubscriber(modid = MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class ClientModEvents {
