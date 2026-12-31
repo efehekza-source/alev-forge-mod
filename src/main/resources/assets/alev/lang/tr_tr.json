@@ -1,0 +1,11 @@
+{
+  "item.alev.alev_kilici": "Alev Kılıcı",
+  "item.alev.alev_kaski": "Alev Lordu Kaskı",
+  "item.alev.alev_zirhi": "Alev Lordu Zırhı",
+  "item.alev.alev_pantolonu": "Alev Lordu Pantolonu",
+  "item.alev.alev_botu": "Alev Lordu Botu",
+  "key.alev.lightning": "Yıldırım Çarp (Alev Kılıcı)",
+  "key.categories.alev": "Alev Lordu Seti",
+  "advancement.alev.alev_lordu.title": "Alev Lordu",
+  "advancement.alev.alev_lordu.desc": "Alev Kılıcı ve tüm Alev Lordu zırh setini tamamla!"
+}
