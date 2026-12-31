@@ -115,9 +115,8 @@ public class AlevMod {
                             Vec3 look = player.getLookAngle().normalize();
                             Vec3 right = new Vec3(-look.z, 0.0, look.x).normalize();
 
-                            // Toplar artık dar hizada, doğrudan nişangaha gidiyor!
+                            // Toplar dar hizada, doğrudan nişangaha gidiyor
                             for (int i = -2; i <= 2; i++) {
-                                // Dar açı (0.05) sayesinde hedefe toplu ve isabetli gider
                                 Vec3 dir = look.add(right.scale(i * 0.05)).normalize();
                                 double px = player.getX() + look.x * 1.5 + right.x * (i * 0.25);
                                 double py = player.getEyeY() - 0.15;
@@ -218,14 +217,14 @@ public class AlevMod {
             Player player = event.player;
             long now = player.level().getGameTime();
 
-            // Kılıç eldeyken sürekli küçük alev partikülleri çıksın
-            if (player.getMainHandItem().is(ALEV_KILICI.get()) && now % 2 == 0 && player.level() instanceof ServerLevel sl) {
+            // Kılıç eldeyken: 4 saniyede bir (80 tick) sadece 1 minik alev kıvılcımı
+            if (player.getMainHandItem().is(ALEV_KILICI.get()) && now % 80 == 0 && player.level() instanceof ServerLevel sl) {
                 Vec3 look = player.getLookAngle();
                 sl.sendParticles(ParticleTypes.FLAME,
-                        player.getX() + look.x * 0.8,
-                        player.getY() + 1.1 + look.y * 0.5,
-                        player.getZ() + look.z * 0.8,
-                        2, 0.15, 0.15, 0.15, 0.02);
+                        player.getX() + look.x * 0.7,
+                        player.getY() + 1.15 + look.y * 0.4,
+                        player.getZ() + look.z * 0.7,
+                        1, 0.08, 0.08, 0.08, 0.005);
             }
 
             boolean fullSet =
@@ -237,11 +236,10 @@ public class AlevMod {
             if (fullSet) {
                 player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 60, 0, false, false, true));
                 player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 60, 0, false, false, true));
-                if (now % 3 == 0 && player.level() instanceof ServerLevel sl) {
-                    sl.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 0.3, player.getZ(), 3, 0.25, 0.3, 0.25, 0.02);
-                    if (now % 6 == 0) {
-                        sl.sendParticles(ParticleTypes.LAVA, player.getX(), player.getY() + 1.2, player.getZ(), 1, 0.2, 0.1, 0.2, 0.01);
-                    }
+
+                // Zırh seti: 5 saniyede bir (100 tick) sadece 1 hafif alev (lav damlası kaldırıldı)
+                if (now % 100 == 0 && player.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 0.5, player.getZ(), 1, 0.2, 0.25, 0.2, 0.005);
                 }
             }
 
