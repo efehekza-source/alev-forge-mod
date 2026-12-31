@@ -20,10 +20,11 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.LargeFireball;
+import net.minecraft.world.entity.projectile.SmallFireball;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -110,15 +111,30 @@ public class AlevMod {
                         long end = FIREBALL_COOLDOWN_END.getOrDefault(player.getUUID(), 0L);
 
                         if (now >= end) {
-                            Vec3 look = player.getLookAngle();
-                            // 5 adet yüksek hasarlı (patlayıcı) Büyük Alev Topu
+                            Vec3 look = player.getLookAngle().normalize();
+                            Vec3 right = new Vec3(-look.z, 0.0, look.x).normalize();
+
+                            // 5 adet patlamasız, yüksek hasarlı ve birbirine çarpmayan Alev Topu
                             for (int i = -2; i <= 2; i++) {
-                                double sideX = -look.z * (i * 0.9);
-                                double sideZ = look.x * (i * 0.9);
-                                double px = player.getX() + look.x * 2.0 + sideX;
-                                double py = player.getEyeY() + 0.8;
-                                double pz = player.getZ() + look.z * 2.0 + sideZ;
-                                LargeFireball fb = new LargeFireball(level, player, new Vec3(look.x, look.y - 0.05, look.z), 2);
+                                Vec3 dir = look.add(right.scale(i * 0.16)).normalize();
+                                double px = player.getX() + look.x * 2.2 + right.x * (i * 0.65);
+                                double py = player.getEyeY() - 0.15;
+                                double pz = player.getZ() + look.z * 2.2 + right.z * (i * 0.65);
+
+                                SmallFireball fb = new SmallFireball(level, player, dir) {
+                                    @Override
+                                    protected void onHitEntity(EntityHitResult result) {
+                                        // Diğer alev toplarına ve sahibine çarpmasını tamamen engelle
+                                        if (result.getEntity() instanceof SmallFireball || result.getEntity() == player) {
+                                            return;
+                                        }
+                                        if (result.getEntity() instanceof LivingEntity target) {
+                                            target.hurt(this.damageSources().fireball(this, player), 12.0f);
+                                            target.igniteForSeconds(8);
+                                        }
+                                        this.discard();
+                                    }
+                                };
                                 fb.setPos(px, py, pz);
                                 level.addFreshEntity(fb);
                             }
@@ -165,7 +181,6 @@ public class AlevMod {
                         long end = LIGHTNING_COOLDOWN_END.getOrDefault(player.getUUID(), 0L);
 
                         if (now >= end) {
-                            // Baktığın yere (60 bloğa kadar) raycast ile yıldırım düşür
                             HitResult hit = player.pick(60.0D, 0.0F, false);
                             Vec3 targetPos = hit.getLocation();
                             LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(player.level());
@@ -200,7 +215,6 @@ public class AlevMod {
             Player player = event.player;
             long now = player.level().getGameTime();
 
-            // 1. Tam Set Bonusu (Ateş Direnci + Güç I + hafif alev partikülü)
             boolean fullSet =
                     player.getItemBySlot(EquipmentSlot.HEAD).is(ALEV_KASKI.get()) &&
                     player.getItemBySlot(EquipmentSlot.CHEST).is(ALEV_ZIRHI.get()) &&
@@ -215,7 +229,6 @@ public class AlevMod {
                 }
             }
 
-            // 2. Görünür Bekleme Süresi Sayacı
             if (player.getMainHandItem().is(ALEV_KILICI.get()) && now % 5 == 0) {
                 long fbRem = Math.max(0L, FIREBALL_COOLDOWN_END.getOrDefault(player.getUUID(), 0L) - now);
                 long ltRem = Math.max(0L, LIGHTNING_COOLDOWN_END.getOrDefault(player.getUUID(), 0L) - now);
