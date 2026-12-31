@@ -1,0 +1,24 @@
+{
+  "display": {
+    "icon": { "id": "alev:alev_kilici" },
+    "title": { "translate": "advancement.alev.alev_lordu.title" },
+    "description": { "translate": "advancement.alev.alev_lordu.desc" },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_all": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          { "items": "alev:alev_kilici" },
+          { "items": "alev:alev_kaski" },
+          { "items": "alev:alev_zirhi" },
+          { "items": "alev:alev_pantolonu" },
+          { "items": "alev:alev_botu" }
+        ]
+      }
+    }
+  }
+}
